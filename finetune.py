@@ -1,6 +1,10 @@
+import json
 import torch
 import argparse
+import pandas as pd
+from datasets import Dataset
 from unsloth import FastLanguageModel
+
 
 def parse_args():
     parser = argparse.ArgumentParser()
@@ -47,6 +51,44 @@ def load_model():
     
     return model, tokenizer
 
+def load_dataset(data_path):
+    """Load Gujarati dataset from JSON file"""
+    print(f"Loading dataset from {data_path}")
+    
+    with open(data_path, 'r', encoding='utf-8') as file:
+        data = list()
+        for line in file:
+            try:
+                data.append(json.loads(line))
+            except json.JSONDecodeError:
+                continue
+    
+    print(f"Loaded {len(data)} samples")
+    return Dataset.from_pandas(pd.DataFrame(data))
+
+def format_prompts(examples, tokenizer):
+    """Format examples using Alpaca prompt template"""
+    instructions = examples["instruction"]
+    inputs = examples["input"] 
+    outputs = examples["output"]
+    
+    texts = []
+    for instruction, input_text, output in zip(instructions, inputs, outputs):
+        if input_text is None:
+            input_text = ""
+        
+        prompt = f"""### Instruction:
+{instruction}
+
+### Input:
+{input_text}
+
+### Response:
+{output}{tokenizer.eos_token}"""
+        texts.append(prompt)
+    
+    return {"text": texts}
+
 def main():
     args = parse_args()
     
@@ -55,7 +97,14 @@ def main():
     print(f"Output: {args.output_path}")
     
     model, tokenizer = load_model()
-    print("Model loaded successfully!")
+    
+    dataset = load_dataset(args.data_path)
+    dataset = dataset.map(
+        lambda examples: format_prompts(examples, tokenizer),
+        batched=True
+    )
+    
+    print("Dataset processing completed!")
 
 if __name__ == "__main__":
     main()
