@@ -5,7 +5,7 @@ import pandas as pd
 from trl import SFTTrainer
 from datasets import Dataset
 from unsloth import FastLanguageModel
-from transformers import TrainingArguments
+from transformers import TrainingArguments, EarlyStoppingCallback
 
 
 def parse_args():
@@ -31,7 +31,7 @@ def parse_args():
     parser.add_argument(
         "--batch_size", 
         type=int, 
-        default=8,
+        default=16,
         help="Training batch size per device"
     )
     parser.add_argument(
@@ -40,10 +40,15 @@ def parse_args():
         default=0.1,
         help="Fraction of data for validation"
     )
+    parser.add_argument(
+        "--use_4bit", 
+        action="store_true",
+        help="Use 4-bit quantization"
+    )
     return parser.parse_args()
 
 
-def load_model():
+def load_model(use_4bit=False):
     """Load Gemma model and set up LoRA"""
     print("Loading Gemma-7B model")
     
@@ -51,7 +56,7 @@ def load_model():
         model_name="google/gemma-7b",
         max_seq_length=2048,
         dtype=None,
-        load_in_4bit=False,
+        load_in_4bit=use_4bit,
     )
     
     print("Setting up LoRA")
@@ -130,7 +135,7 @@ def main():
     print(f"Data: {args.data_path}")
     print(f"Output: {args.output_path}")
     
-    model, tokenizer = load_model()
+    model, tokenizer = load_model(args.use_4bit)
     
     dataset = load_dataset(args.data_path)
     dataset = dataset.map(
@@ -147,9 +152,9 @@ def main():
         num_train_epochs=args.epochs,
         per_device_train_batch_size=args.batch_size,
         per_device_eval_batch_size=args.batch_size,
-        gradient_accumulation_steps=8,
+        gradient_accumulation_steps=4,
         optim="paged_adamw_32bit",
-        logging_steps=10,
+        logging_steps=25,
         eval_steps=100,
         learning_rate=2e-4,
         weight_decay=0.001,
@@ -161,6 +166,8 @@ def main():
         save_strategy="steps",
         save_steps=500,
         load_best_model_at_end=True,
+        metric_for_best_model="eval_loss",
+        greater_is_better=False
     )
     
     trainer = SFTTrainer(
@@ -172,6 +179,7 @@ def main():
         max_seq_length=2048,
         packing=True,
         args=training_args,
+        callbacks=[EarlyStoppingCallback(early_stopping_patience=3)]
     )
     
     print("Starting training...")
