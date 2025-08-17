@@ -45,15 +45,22 @@ def parse_args():
         action="store_true",
         help="Use 4-bit quantization"
     )
+    parser.add_argument(
+        "--model_size", 
+        choices=["2b", "7b"], 
+        default="7b",
+        help="Gemma model size to use"
+    )
     return parser.parse_args()
 
 
-def load_model(use_4bit=False):
+def load_model(model_size="7b", use_4bit=False):
     """Load Gemma model and set up LoRA"""
-    print("Loading Gemma-7B model")
+    model_name = f"google/gemma-{model_size}"
+    print(f"Loading {model_name} model")
     
     model, tokenizer = FastLanguageModel.from_pretrained(
-        model_name="google/gemma-7b",
+        model_name=model_name,
         max_seq_length=2048,
         dtype=None,
         load_in_4bit=use_4bit,
@@ -135,7 +142,7 @@ def main():
     print(f"Data: {args.data_path}")
     print(f"Output: {args.output_path}")
     
-    model, tokenizer = load_model(args.use_4bit)
+    model, tokenizer = load_model(args.model_size, args.use_4bit)
     
     dataset = load_dataset(args.data_path)
     dataset = dataset.map(
