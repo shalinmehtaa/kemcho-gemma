@@ -2,28 +2,38 @@ import json
 import torch
 import argparse
 import pandas as pd
+from trl import SFTTrainer
 from datasets import Dataset
 from unsloth import FastLanguageModel
+from transformers import TrainingArguments
 
 
 def parse_args():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--data_path", 
-                        type=str,
-                        required=True,
-                        help="Path to dataset file")
-    parser.add_argument("--output_path", 
-                        type=str, 
-                        default="./kemcho-gemma",
-                        help="Directory to save the fine-tuned model")
-    parser.add_argument("--epochs", 
-                        type=int, 
-                        default=2,
-                        help="Number of training epochs")
-    parser.add_argument("--batch_size", 
-                        type=int, 
-                        default=8,
-                        help="Training batch size per device")
+    parser.add_argument(
+        "--data_path", 
+        type=str,
+        required=True,
+        help="Path to dataset file"
+    )
+    parser.add_argument(
+        "--output_path", 
+        type=str, 
+        default="./kemcho-gemma",
+        help="Directory to save the fine-tuned model"
+    )
+    parser.add_argument(
+        "--epochs", 
+        type=int, 
+        default=2,
+        help="Number of training epochs"
+    )
+    parser.add_argument(
+        "--batch_size", 
+        type=int, 
+        default=8,
+        help="Training batch size per device"
+    )
     return parser.parse_args()
 
 def load_model():
@@ -92,7 +102,7 @@ def format_prompts(examples, tokenizer):
 def main():
     args = parse_args()
     
-    print(f"Starting Gujarati fine-tuning")
+    print(f"Starting Gujarati fine-tuning...")
     print(f"Data: {args.data_path}")
     print(f"Output: {args.output_path}")
     
@@ -103,8 +113,41 @@ def main():
         lambda examples: format_prompts(examples, tokenizer),
         batched=True
     )
-    
     print("Dataset processing completed!")
+    
+    # Set up training
+    training_args = TrainingArguments(
+        output_dir=args.output_path,
+        num_train_epochs=args.epochs,
+        per_device_train_batch_size=args.batch_size,
+        gradient_accumulation_steps=8,
+        optim="paged_adamw_32bit",
+        logging_steps=10,
+        learning_rate=2e-4,
+        weight_decay=0.001,
+        bf16=True,
+        max_grad_norm=1.0,
+        warmup_ratio=0.03,
+        lr_scheduler_type="cosine",
+    )
+    
+    trainer = SFTTrainer(
+        model=model,
+        tokenizer=tokenizer,
+        train_dataset=dataset,
+        dataset_text_field="text",
+        max_seq_length=2048,
+        packing=True,
+        args=training_args,
+    )
+    
+    print("Starting training...")
+    trainer.train()
+    
+    print("Saving model...")
+    model.save_pretrained(args.output_path)
+    tokenizer.save_pretrained(args.output_path)
+    print("Training completed!")
 
 if __name__ == "__main__":
     main()
