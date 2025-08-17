@@ -34,7 +34,14 @@ def parse_args():
         default=8,
         help="Training batch size per device"
     )
+    parser.add_argument(
+        "--validation_split", 
+        type=float, 
+        default=0.1,
+        help="Fraction of data for validation"
+    )
     return parser.parse_args()
+
 
 def load_model():
     """Load Gemma model and set up LoRA"""
@@ -61,6 +68,7 @@ def load_model():
     
     return model, tokenizer
 
+
 def load_dataset(data_path):
     """Load Gujarati dataset from JSON file"""
     print(f"Loading dataset from {data_path}")
@@ -75,6 +83,21 @@ def load_dataset(data_path):
     
     print(f"Loaded {len(data)} samples")
     return Dataset.from_pandas(pd.DataFrame(data))
+
+
+def split_dataset(dataset, validation_split):
+    """Split dataset into train and validation sets"""
+    dataset = dataset.shuffle(seed=42)
+    val_size = int(len(dataset) * validation_split)
+    
+    train_dataset = dataset.select(range(val_size, len(dataset)))
+    val_dataset = dataset.select(range(val_size))
+    
+    print(f"Train samples: {len(train_dataset)}")
+    print(f"Validation samples: {len(val_dataset)}")
+    
+    return train_dataset, val_dataset
+
 
 def format_prompts(examples, tokenizer):
     """Format examples using Alpaca prompt template"""
@@ -99,6 +122,7 @@ def format_prompts(examples, tokenizer):
     
     return {"text": texts}
 
+
 def main():
     args = parse_args()
     
@@ -113,28 +137,37 @@ def main():
         lambda examples: format_prompts(examples, tokenizer),
         batched=True
     )
-    print("Dataset processing completed!")
     
-    # Set up training
+    # Split into train and validation
+    train_dataset, val_dataset = split_dataset(dataset, args.validation_split)
+    
+    # Set up training with validation monitoring
     training_args = TrainingArguments(
         output_dir=args.output_path,
         num_train_epochs=args.epochs,
         per_device_train_batch_size=args.batch_size,
+        per_device_eval_batch_size=args.batch_size,
         gradient_accumulation_steps=8,
         optim="paged_adamw_32bit",
         logging_steps=10,
+        eval_steps=100,
         learning_rate=2e-4,
         weight_decay=0.001,
         bf16=True,
         max_grad_norm=1.0,
         warmup_ratio=0.03,
         lr_scheduler_type="cosine",
+        evaluation_strategy="steps",
+        save_strategy="steps",
+        save_steps=500,
+        load_best_model_at_end=True,
     )
     
     trainer = SFTTrainer(
         model=model,
         tokenizer=tokenizer,
-        train_dataset=dataset,
+        train_dataset=train_dataset,
+        eval_dataset=val_dataset,
         dataset_text_field="text",
         max_seq_length=2048,
         packing=True,
@@ -148,6 +181,7 @@ def main():
     model.save_pretrained(args.output_path)
     tokenizer.save_pretrained(args.output_path)
     print("Training completed!")
+
 
 if __name__ == "__main__":
     main()
