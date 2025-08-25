@@ -10,7 +10,6 @@ This project fine-tunes `google/gemma-3-1b-it` on Gujarati instruction data and 
   - Adjust hyperparams (LoRA rank/dropout/targets), dataset paths, and training args inside the notebook.
   - Expects `HF_TOKEN` in the environment to push to Hugging Face.
 - `checkpoints/`: optional local checkpoints.
-- `.gitignore`: basic ignores for caches and artifacts.
 
 ### Setup
 
@@ -22,13 +21,13 @@ export HF_TOKEN=your_token_here
 
 ### Data
 
+- [Alpaca-Gujarati](https://huggingface.co/datasets/Tensoic/Alpaca-Gujarati)
 - Primary format (SFT):
   - Fields: `instruction`, `input`, `output`
   - Example:
     - instruction: "આપેલ વાક્યોને એક વાક્યમાં ભેગા કરો."
     - input: "હું કામ માટે મોડો પડ્યો હતો. મારે મારા બાળકોને શાળાએ લઈ જવાનું હતું."
     - output: "હું કામ માટે મોડો પડ્યો હતો કારણ કે મારે મારા બાળકોને શાળાએ લઈ જવાનું હતું."
-- Optional auxiliary plain-text split for eval/perplexity: `text`
 
 ### Loss curves
 
@@ -36,5 +35,6 @@ export HF_TOKEN=your_token_here
 
 ### Notes
 
-- Uses LoRA during training and merges into base weights for deployment.
-- Trained with CUDA and bfloat16.
+- Avoid loading model in 4-bits since it leads to unstable training.
+- Training works fine in in `bfloat16`.
+- Use LoRA during training and merge into base weights for deployment.
